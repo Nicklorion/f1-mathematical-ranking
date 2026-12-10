@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F1 teammate head-to-head</title>
+<meta name="description" content="Every Formula 1 driver compared with his teammates since 1950, plus a teammate-network rating that compares drivers who never shared a car.">
+<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+<style>
+:root{
+  --color-fg:#1d1d1b;--color-fg-muted:#6b6a66;--color-bg:#faf9f6;--color-panel:#ffffff;--color-border-line:#e4e2dc;
+  --color-ok:#2e7d4f;--color-bad:#c0392b;
+  --font-anthropic-sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --font-anthropic-serif:Georgia,"Times New Roman",serif;
+  --cds-font-size-caption:12px;--cds-font-size-body:15px;--cds-font-size-heading:19px;--cds-font-size-title:30px;--cds-font-weight-medium:600;
+  --cds-gap-xs:4px;--cds-gap-sm:8px;--cds-gap-md:14px;--cds-gap-lg:20px;--cds-gap-xl:32px;
+  --cds-pad-sm:6px;--cds-pad-md:10px;--cds-pad-lg:16px;--cds-radius:8px;
+  --cds-chart-grid:#ecebe7;--cds-chart-axis:#c9c7c0;--cds-chart-reference:#9a9890;--cds-chart-muted:#b9b7b0;
+  --cds-text-secondary:#6b6a66;--cds-surface-popover:#ffffff;--cds-border:#dcdad3;--cds-shadow-popover:0 4px 16px rgba(0,0,0,.12);
+  --series-1:#2f6fde;--series-2:#e0712c;
+}
+@media (prefers-color-scheme: dark){:root{
+  --color-fg:#ecebe7;--color-fg-muted:#a3a19a;--color-bg:#1b1b19;--color-panel:#242422;--color-border-line:#3a3936;
+  --color-ok:#5cc58a;--color-bad:#ef7a6c;
+  --cds-chart-grid:#33322f;--cds-chart-axis:#55534e;--cds-chart-reference:#8a8880;--cds-chart-muted:#6a6862;
+  --cds-text-secondary:#a3a19a;--cds-surface-popover:#2c2c29;--cds-border:#45443f;--cds-shadow-popover:0 4px 16px rgba(0,0,0,.5);
+  --series-1:#6b9bf0;--series-2:#f0965a;
+}}
+html,body{margin:0;background:var(--color-bg);color:var(--color-fg);font-family:var(--font-anthropic-sans);font-size:var(--cds-font-size-body)}
+#dash-root{max-width:1180px;margin:0 auto;padding:32px 20px 48px}
+.dash-select{font:inherit;font-size:var(--cds-font-size-body);color:var(--color-fg);background-color:var(--color-panel);border:1px solid var(--color-border-line);border-radius:6px;padding:6px 10px;max-width:100%}
+.tm a{color:inherit}
+.tm-foot{margin-top:24px}
+</style>
+</head>
+<body>
+<div id="dash-root">
+<style>
+.tm{font-family:var(--font-anthropic-sans);color:var(--color-fg);display:flex;flex-direction:column;gap:var(--cds-gap-xl)}
+.tm h1{font-family:var(--font-anthropic-serif);font-weight:400;font-size:var(--cds-font-size-title);margin:0}
+.tm h2{font-size:var(--cds-font-size-heading);font-weight:var(--cds-font-weight-medium);margin:0}
+.tm-lede{margin:var(--cds-gap-sm) 0 0;color:var(--color-fg);max-width:70ch;line-height:1.5}
+.tm-muted{color:var(--color-fg-muted);font-size:var(--cds-font-size-caption)}
+.tm-controls{display:flex;flex-wrap:wrap;gap:var(--cds-gap-md);align-items:flex-end}
+.tm-controls label{display:flex;flex-direction:column;gap:var(--cds-gap-xs);font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
+.tm-controls label.tm-check{flex-direction:row;align-items:center;gap:var(--cds-gap-sm);color:var(--color-fg);font-size:var(--cds-font-size-body);padding-bottom:6px}
+.tm-sec{display:flex;flex-direction:column;gap:var(--cds-gap-md)}
+.tm-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:var(--cds-gap-md)}
+.tm-tile{background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);padding:var(--cds-pad-lg);display:flex;flex-direction:column;gap:var(--cds-gap-xs)}
+.tm-tile .tm-big{font-family:var(--font-anthropic-serif);font-weight:400;font-size:var(--cds-font-size-title);font-variant-numeric:tabular-nums}
+.tm-card{background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);padding:var(--cds-pad-lg)}
+.tm-chart{position:relative;min-height:280px}
+.tm-scatter{position:relative;min-height:340px}
+.tm-chart svg,.tm-scatter svg{display:block;width:100%}
+.tm-chart .tick text,.tm-scatter .tick text,.tm-axislab{fill:var(--cds-text-secondary);font-size:var(--cds-font-size-caption)}
+.tm-chart .domain,.tm-scatter .domain{stroke:var(--cds-chart-axis)}
+.tm-chart .tick line,.tm-scatter .tick line{stroke:var(--cds-chart-grid)}
+.tm-tip{position:absolute;pointer-events:none;background:var(--cds-surface-popover);border:1px solid var(--cds-border);box-shadow:var(--cds-shadow-popover);border-radius:var(--cds-radius);padding:var(--cds-pad-sm) var(--cds-pad-md);font-size:var(--cds-font-size-caption);line-height:1.45;max-width:240px;z-index:2}
+.tm-tip b{font-weight:var(--cds-font-weight-medium)}
+.tm-tablewrap{overflow:auto;max-height:520px;border:1px solid var(--color-border-line);border-radius:var(--cds-radius)}
+.tm table{border-collapse:collapse;width:100%;font-size:var(--cds-font-size-caption);font-variant-numeric:tabular-nums}
+.tm th,.tm td{padding:6px 10px;text-align:left;border-bottom:1px solid var(--color-border-line);white-space:nowrap}
+.tm th{position:sticky;top:0;background:var(--color-panel);font-weight:var(--cds-font-weight-medium);color:var(--color-fg-muted);z-index:1}
+.tm td.n,.tm th.n{text-align:right}
+.tm tr.tm-click{cursor:pointer}
+.tm tr.tm-click:hover td{background:var(--color-panel)}
+.tm .tm-ahead{color:var(--color-ok)}
+.tm .tm-behind{color:var(--color-bad)}
+.tm details summary{cursor:pointer;color:var(--color-fg-muted)}
+.tm details p{max-width:75ch;line-height:1.5}
+.tm-legend{display:flex;gap:var(--cds-gap-md);font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
+.tm-legend span{display:inline-flex;align-items:center;gap:6px}
+.tm-legend i{display:inline-block;width:10px;height:10px;border-radius:2px}
+</style>
+
+<div class='tm'>
+  <header>
+    <h1 id='title'>F1 teammate head-to-head, 1950–<span data-draw='last-year'>—</span></h1>
+    <p class='tm-lede' id='lede'>Across <b data-draw='h-n' data-source='headline' data-field='pairings_total' data-row='0'>—</b> teammate pairings in the selected years, <b data-draw='h-driver' data-source='headline' data-field='driver' data-row='0'>—</b> finished ahead of his teammates most often among drivers with at least <span data-draw='h-min'>—</span> pairings: <b data-draw='h-beat' data-source='headline' data-field='beat' data-row='0'>—</b> of <b data-draw='h-pairs' data-source='headline' data-field='pairings' data-row='0'>—</b> times (<b data-draw='h-pct' data-source='headline' data-field='win_pct' data-row='0'>—</b>%). Linking every driver through teammates of teammates, the highest-rated driver is <b data-draw='h-top' data-source='ratings_f' data-field='driver' data-row='0'>—</b> at <b data-draw='h-top-r' data-source='ratings_f' data-field='rating' data-row='0'>—</b>.</p>
+    <p class='tm-muted'>“Ahead” means a better final World Championship position. Points share is a driver's season points ÷ the pair's combined points, so it compares fairly across points systems.</p>
+  </header>
+
+  <div class='tm-controls' id='filters'>
+    <label>From <select class='dash-select' data-draw='from' aria-label='From season' data-source='pairs'></select></label>
+    <label>To <select class='dash-select' data-draw='to' aria-label='To season' data-source='pairs'></select></label>
+    <label class='tm-check'><input type='checkbox' id='full-toggle'> Exclude short stints</label>
+  </div>
+
+  <section class='tm-sec' id='compare'>
+    <h2>Compare any two drivers, even if they were never teammates</h2>
+    <p class='tm-muted'>Every same-team result (qualifying, race finishes, season-end order) feeds one rating per driver on an Elo-style scale, where 1500 is an average F1 driver. Because teammates of teammates connect almost the whole grid since 1950, any two drivers can be compared. The chain below shows the shortest teammate path that links them.</p>
+    <div class='tm-controls'>
+      <label>Driver A <select class='dash-select' data-draw='cmp-a' aria-label='Driver A' data-source='ratings'></select></label>
+      <label>Driver B <select class='dash-select' data-draw='cmp-b' aria-label='Driver B' data-source='ratings'></select></label>
+    </div>
+    <div class='tm-tiles' id='matchup-tiles'>
+      <div class='tm-tile'><span class='tm-muted' data-draw='m-a' data-source='matchup' data-field='driver_a' data-row='0'>—</span><span class='tm-big' data-draw='m-ra' data-source='matchup' data-field='rating_a' data-row='0'>—</span><span class='tm-muted'>± <span data-draw='m-ua' data-source='matchup' data-field='unc_a' data-row='0'>—</span> rating</span></div>
+      <div class='tm-tile'><span class='tm-muted' data-draw='m-b' data-source='matchup' data-field='driver_b' data-row='0'>—</span><span class='tm-big' data-draw='m-rb' data-source='matchup' data-field='rating_b' data-row='0'>—</span><span class='tm-muted'>± <span data-draw='m-ub' data-source='matchup' data-field='unc_b' data-row='0'>—</span> rating</span></div>
+      <div class='tm-tile'><span class='tm-muted'>Chance A finishes ahead of B in the same car</span><span class='tm-big'><span data-draw='m-p' data-source='matchup' data-field='p_a' data-row='0'>—</span>%</span><span class='tm-muted'>per qualifying or race</span></div>
+    </div>
+    <h2 id='chain-title' style='font-size:var(--cds-font-size-body)'>Teammate chain linking them</h2>
+    <p class='tm-muted'>Each row is two drivers who shared a team; records are left driver first. Quali and races are race-by-race head-to-heads (races only where both were classified); seasons counts final championship order.</p>
+    <div class='tm-tablewrap'>
+      <table id='chain-table' data-source='chain' data-row-key='step'>
+        <thead><tr><th data-field='step' class='n'>#</th><th data-field='driver'>Driver</th><th data-field='teammate'>Teammate</th><th data-field='teams'>Team, years</th><th data-field='quali' class='n'>Quali</th><th data-field='races' class='n'>Races</th><th data-field='season_order' class='n'>Seasons</th></tr></thead>
+        <tbody data-draw='chain-rows'></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class='tm-sec' id='driver'>
+    <h2>Driver vs teammates</h2>
+    <div class='tm-controls'>
+      <label>Driver <select class='dash-select' data-draw='driver-select' aria-label='Driver' data-source='pairs'></select></label>
+    </div>
+    <div class='tm-tiles' id='driver-tiles'>
+      <div class='tm-tile'><span class='tm-muted'>Finished ahead of teammate</span><span class='tm-big'><span data-draw='d-beat' data-source='driver_summary' data-field='beat' data-row='0'>—</span> / <span data-draw='d-pairs' data-source='driver_summary' data-field='pairings' data-row='0'>—</span></span><span class='tm-muted'>pairings</span></div>
+      <div class='tm-tile'><span class='tm-muted'>Head-to-head win rate</span><span class='tm-big'><span data-draw='d-pct' data-source='driver_summary' data-field='win_pct' data-row='0'>—</span>%</span></div>
+      <div class='tm-tile'><span class='tm-muted'>Average points share</span><span class='tm-big'><span data-draw='d-share' data-source='driver_summary' data-field='pts_share' data-row='0'>—</span>%</span><span class='tm-muted'>50% = level with teammate</span></div>
+      <div class='tm-tile'><span class='tm-muted'>Average points gap</span><span class='tm-big' data-draw='d-gap' data-source='driver_summary' data-field='avg_gap' data-row='0'>—</span><span class='tm-muted'>per pairing, raw points</span></div>
+      <div class='tm-tile'><span class='tm-muted'>Different teammates</span><span class='tm-big' data-draw='d-mates' data-source='driver_summary' data-field='teammates' data-row='0'>—</span></div>
+    </div>
+    <div class='tm-card'>
+      <h2 id='driver-chart-title' style='font-size:var(--cds-font-size-body)'>Points difference to each teammate, by season</h2>
+      <div class='tm-legend'><span><i style='background:var(--color-ok)'></i>Finished ahead</span><span><i style='background:var(--color-bad)'></i>Finished behind</span></div>
+      <div class='tm-chart' id='driver-chart' data-draw='driver-chart' data-source='driver_seasons'></div>
+    </div>
+    <div class='tm-tablewrap'>
+      <table id='driver-table' data-source='driver_seasons' data-row-key='id'>
+        <thead><tr><th data-field='year'>Season</th><th data-field='team'>Team</th><th data-field='teammate'>Teammate</th><th data-field='my_pos' class='n'>Pos</th><th data-field='mate_pos' class='n'>Mate pos</th><th data-field='my_pts' class='n'>Points</th><th data-field='mate_pts' class='n'>Mate points</th><th data-field='pts_diff' class='n'>Difference</th><th data-field='pts_share' class='n'>Share %</th><th data-field='quali' class='n'>Quali H2H</th><th data-field='races' class='n'>Race H2H</th><th data-field='note'>Note</th></tr></thead>
+        <tbody data-draw='driver-rows'></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class='tm-sec' id='leaderboard'>
+    <h2>All drivers: career record against teammates</h2>
+    <div class='tm-controls'>
+      <label>Minimum pairings <select class='dash-select' id='minpairs-select' aria-label='Minimum pairings'><option value='1'>1</option><option value='3'>3</option><option value='5'>5</option><option value='10'>10</option><option value='20'>20</option></select></label>
+      <label>Sort by <select class='dash-select' id='sort-select' aria-label='Sort by'><option value='pct'>Win rate</option><option value='share'>Points share</option><option value='gap'>Average points gap</option><option value='pairings'>Most pairings</option></select></label>
+    </div>
+    <div class='tm-card'>
+      <h2 style='font-size:var(--cds-font-size-body)' id='scatter-title'>Win rate against teammates vs number of pairings</h2>
+      <p class='tm-muted'>Each dot is a driver. Click one to open them above.</p>
+      <div class='tm-scatter' id='scatter' data-draw='scatter' data-source='career'></div>
+    </div>
+    <p class='tm-muted'>Click a row to open that driver above.</p>
+    <div class='tm-tablewrap'>
+      <table id='career-table' data-source='career' data-row-key='driver'>
+        <thead><tr><th data-field='rank' class='n'>#</th><th data-field='driver'>Driver</th><th data-field='seasons'>Seasons</th><th data-field='pairings' class='n'>Pairings</th><th data-field='beat' class='n'>Ahead</th><th data-field='beaten' class='n'>Behind</th><th data-field='win_pct' class='n'>Win %</th><th data-field='pts_share' class='n'>Points share %</th><th data-field='avg_gap' class='n'>Avg points gap</th><th data-field='teammates' class='n'>Teammates</th></tr></thead>
+        <tbody data-draw='career-rows'></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class='tm-sec' id='ratings-sec'>
+    <h2>All-time teammate-network rating</h2>
+    <p class='tm-muted'>One career-long rating per driver. ± is one standard error: overlapping ranges mean the model can't separate them. Drivers with few comparisons are pulled toward 1500.</p>
+    <div class='tm-controls'>
+      <label>Minimum comparisons <select class='dash-select' id='mincomp-select' aria-label='Minimum comparisons'><option value='25'>25</option><option value='50'>50</option><option value='100'>100</option><option value='200'>200</option><option value='400'>400</option></select></label>
+    </div>
+    <div class='tm-card'>
+      <h2 style='font-size:var(--cds-font-size-body)' id='rating-chart-title'>Top 25 ratings, with ± range</h2>
+      <div class='tm-scatter' id='rating-chart' data-draw='rating-chart' data-source='ratings_f'></div>
+    </div>
+    <div class='tm-tablewrap'>
+      <table id='ratings-table' data-source='ratings_f' data-row-key='driver'>
+        <thead><tr><th data-field='pos' class='n'>#</th><th data-field='driver'>Driver</th><th data-field='rating' class='n'>Rating</th><th data-field='uncertainty' class='n'>±</th><th data-field='comparisons' class='n'>Comparisons</th><th data-field='teammates' class='n'>Teammates</th><th data-field='seasons'>Seasons</th></tr></thead>
+        <tbody data-draw='rating-rows'></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class='tm-sec' id='season'>
+    <h2>One season, every team</h2>
+    <div class='tm-controls'>
+      <label>Season <select class='dash-select' data-draw='season-select' aria-label='Season' data-source='pairs'></select></label>
+    </div>
+    <div class='tm-tablewrap'>
+      <table id='season-table' data-source='season_rows' data-row-key='id'>
+        <thead><tr><th data-field='team'>Team</th><th data-field='driver_a'>Driver</th><th data-field='pos_a' class='n'>Pos</th><th data-field='pts_a' class='n'>Pts</th><th data-field='driver_b'>Teammate</th><th data-field='pos_b' class='n'>Pos</th><th data-field='pts_b' class='n'>Pts</th><th data-field='higher'>Ahead</th><th data-field='pts_gap' class='n'>Points gap</th></tr></thead>
+        <tbody data-draw='season-rows'></tbody>
+      </table>
+    </div>
+  </section>
+
+  <details id='method'>
+    <summary>How pairings are counted</summary>
+    <p>Teammates are drivers entered by the same team (same entrant and constructor) in the same season; test drivers and entries with no races are left out. When a team ran three or more drivers in a year, every pair counts, which is why 1950s works drivers such as Fangio have many pairings. A driver who changed teams mid-season is compared with teammates at both teams, using his full-season championship position and points, and those rows are noted. “Exclude short stints” drops pairings where one driver did fewer than half as many rounds as the other. A tie only happens when neither driver was classified. Data: <a href='https://github.com/f1db/f1db'>F1DB</a>, through the latest race in its most recent release; refreshed weekly.</p>
+  </details>
+  <p class='tm-muted tm-foot'>Built from the open <a href='https://github.com/f1db/f1db'>F1DB</a> dataset. Source and method: <a href='https://github.com/Nicklorion/f1-mathematical-ranking'>github.com/Nicklorion/f1-mathematical-ranking</a>.</p>
+</div>
+</div>
+<script>
+/* Minimal stand-in for the Claude dashboard runtime: data files, calcs, drawings and URL-hash filters. */
+(function () {
+  const sources = {}, calcs = [], calcMap = {}, draws = [], onDatas = [];
+  const defaults = {from: 1950, to: 2026, full: false, minPairs: 10, driver: 'Max Verstappen', sort: 'pct', season: 2026, cmpA: 'Lewis Hamilton', cmpB: 'Ayrton Senna', minComp: 50};
+  let params = {};
+  function readHash() {
+    const h = new URLSearchParams(location.hash.slice(1)); params = {...defaults};
+    for (const [k, v] of h) {
+      if (!(k in defaults)) continue;
+      const t = typeof defaults[k];
+      params[k] = t === 'number' ? +v : t === 'boolean' ? v === 'true' : v;
+    }
+  }
+  function writeHash() {
+    const h = new URLSearchParams();
+    for (const k of Object.keys(params)) if (params[k] !== defaults[k]) h.set(k, String(params[k]));
+    const s = h.toString(); history.replaceState(null, '', s ? '#' + s : location.pathname + location.search);
+  }
+  function compute() {
+    for (const c of calcs) {
+      const ready = c.inputs.every((i) => (sources[i] || calcMap[i]?.value) && (sources[i]?.status ?? calcMap[i].value.status) === 'ok');
+      if (!ready) { c.value = {status: 'loading', data: null}; continue; }
+      try { c.value = {status: 'ok', data: c.fn(...c.inputs.map((i) => (sources[i] || calcMap[i].value).data))}; }
+      catch (e) { console.error(c.id, e); c.value = {status: 'error', data: null, message: String(e)}; }
+    }
+  }
+  function render() {
+    for (const f of onDatas) try { f(); } catch (e) { console.error(e); }
+    for (const [name, fn] of draws) document.querySelectorAll(`[data-draw="${name}"]`).forEach((el) => { try { fn(el); } catch (e) { console.error(name, e); } });
+  }
+  function refresh() { compute(); render(); }
+  window.dash = {
+    colors: ['var(--series-1)', 'var(--series-2)'],
+    calc(id, o) { const c = {id, inputs: o.inputs, fn: o.fn, value: {status: 'loading', data: null}}; calcs.push(c); calcMap[id] = c; },
+    data(id) { const s = sources[id] || calcMap[id]?.value; return s || {status: 'missing', data: []}; },
+    draw(name, fn) {
+      if (typeof fn === 'function') { draws.push([name, fn]); return; }
+      const f = draws.find((d) => d[0] === name); if (f) document.querySelectorAll(`[data-draw="${name}"]`).forEach((el) => f[1](el));
+    },
+    onData(fn) { onDatas.push(fn); },
+    params() { return params; },
+    setParams(p) { for (const [k, v] of Object.entries(p)) params[k] = v === null ? defaults[k] : v; writeHash(); refresh(); },
+    resetParams() { params = {...defaults}; writeHash(); refresh(); },
+    setLink() {}
+  };
+  window.__dashBoot = async function () {
+    readHash();
+    for (const id of ['pairs', 'ratings']) sources[id] = {status: 'loading', data: []};
+    refresh();
+    const files = {pairs: 'data/teammate_pairs.json', ratings: 'data/driver_ratings.json'};
+    await Promise.all(Object.entries(files).map(async ([id, url]) => {
+      try { const j = await (await fetch(url)).json(); sources[id] = {status: 'ok', data: j.rows}; }
+      catch (e) { console.error(id, e); sources[id] = {status: 'error', data: []}; }
+    }));
+    if (sources.pairs.status === 'ok') {
+      const last = d3.max(sources.pairs.data, (r) => r.year);
+      defaults.to = last; defaults.season = last;
+      if (!new URLSearchParams(location.hash.slice(1)).has('to')) params.to = last;
+      if (!new URLSearchParams(location.hash.slice(1)).has('season')) params.season = last;
+    }
+    refresh();
+    let t; window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(render, 120); });
+    window.addEventListener('hashchange', () => { readHash(); refresh(); });
+  };
+})();
+</script>
+<script>
+const num = (v) => v == null ? null : Math.round(v * 100) / 100;
+const short = (r) => Math.min(r.rounds_a, r.rounds_b) < Math.max(r.rounds_a, r.rounds_b) / 2;
+
+dash.calc('filtered', {
+  title: 'Pairings in selected years',
+  description: 'Teammate pairings within the From/To seasons, optionally without short stints.',
+  inputs: ['pairs'],
+  fn: (pairs) => {
+    const p = dash.params();
+    const from = +p.from || 1950, to = +p.to || 2100;
+    return pairs.filter((r) => r.year >= from && r.year <= to && !(p.full && short(r)));
+  }
+});
+
+function perspective(r, me) {
+  const a = r.driver_a === me;
+  return {
+    me, mate: a ? r.driver_b : r.driver_a,
+    myPos: a ? r.pos_a : r.pos_b, matePos: a ? r.pos_b : r.pos_a,
+    myPts: a ? r.pts_a : r.pts_b, matePts: a ? r.pts_b : r.pts_a,
+    won: r.higher === me, lost: r.higher !== me && r.higher !== 'Tie'
+  };
+}
+window.tmPerspective = perspective;
+
+function summarize(rows) {
+  const m = new Map();
+  for (const r of rows) for (const me of [r.driver_a, r.driver_b]) {
+    const x = perspective(r, me);
+    let s = m.get(me);
+    if (!s) { s = {driver: me, pairings: 0, beat: 0, beaten: 0, gap: 0, sh: [], mates: new Set(), first: r.year, last: r.year}; m.set(me, s); }
+    s.pairings++; if (x.won) s.beat++; if (x.lost) s.beaten++;
+    s.gap += x.myPts - x.matePts; s.mates.add(x.mate);
+    if (x.myPts + x.matePts > 0) s.sh.push(x.myPts / (x.myPts + x.matePts));
+    s.first = Math.min(s.first, r.year); s.last = Math.max(s.last, r.year);
+  }
+  return [...m.values()].map((s) => ({
+    driver: s.driver, pairings: s.pairings, beat: s.beat, beaten: s.beaten,
+    win_pct: Math.round(1000 * s.beat / s.pairings) / 10,
+    pts_share: s.sh.length ? Math.round(1000 * d3.mean(s.sh)) / 10 : null,
+    avg_gap: num(s.gap / s.pairings), teammates: s.mates.size,
+    seasons: s.first === s.last ? String(s.first) : s.first + '–' + s.last
+  }));
+}
+window.tmSummarize = summarize;
+
+dash.calc('career', {
+  title: 'Career record vs teammates',
+  description: 'Per driver: pairings, times ahead/behind, win rate, average points share and average points gap, for drivers with at least the minimum number of pairings.',
+  inputs: ['filtered'],
+  fn: (filtered) => {
+    const p = dash.params();
+    const min = +p.minPairs || 1;
+    const key = {pct: (d) => [d.win_pct, d.pairings], share: (d) => [d.pts_share ?? -1, d.pairings], gap: (d) => [d.avg_gap, d.pairings], pairings: (d) => [d.pairings, d.win_pct]}[p.sort] || ((d) => [d.win_pct, d.pairings]);
+    const rows = window.tmSummarize(filtered).filter((d) => d.pairings >= min);
+    rows.sort((a, b) => { const ka = key(a), kb = key(b); return kb[0] - ka[0] || kb[1] - ka[1] || a.driver.localeCompare(b.driver); });
+    rows.forEach((d, i) => { d.rank = i + 1; });
+    return rows;
+  }
+});
+
+dash.calc('headline', {
+  title: 'Best head-to-head record',
+  description: 'Driver with the highest win rate against teammates (ties broken by more pairings) among drivers meeting the minimum, plus the total pairings in range.',
+  inputs: ['career', 'filtered'],
+  fn: (career, filtered) => {
+    if (!career.length) return [];
+    const best = [...career].sort((a, b) => b.win_pct - a.win_pct || b.pairings - a.pairings)[0];
+    return [{driver: best.driver, beat: best.beat, pairings: best.pairings, win_pct: best.win_pct, pairings_total: filtered.length}];
+  }
+});
+
+dash.calc('driver_seasons', {
+  title: 'Selected driver, each pairing',
+  description: 'Every teammate pairing of the selected driver with positions, points, points difference and points share.',
+  inputs: ['filtered'],
+  fn: (filtered) => {
+    const me = dash.params().driver;
+    return filtered.filter((r) => r.driver_a === me || r.driver_b === me).map((r) => {
+      const x = window.tmPerspective(r, me);
+      return {id: r.id, year: r.year, team: r.team, teammate: x.mate, my_pos: x.myPos, mate_pos: x.matePos,
+        my_pts: x.myPts, mate_pts: x.matePts, pts_diff: num(x.myPts - x.matePts),
+        pts_share: x.myPts + x.matePts > 0 ? Math.round(1000 * x.myPts / (x.myPts + x.matePts)) / 10 : null,
+        result: x.won ? 'ahead' : x.lost ? 'behind' : 'tie',
+        quali: (r.driver_a === me ? r.quali_a + '–' + r.quali_b : r.quali_b + '–' + r.quali_a),
+        races: (r.driver_a === me ? r.race_a + '–' + r.race_b : r.race_b + '–' + r.race_a),
+        note: r.mid_season_switch ? 'Mid-season team change' : ''};
+    }).sort((a, b) => a.year - b.year || a.teammate.localeCompare(b.teammate));
+  }
+});
+
+dash.calc('driver_summary', {
+  title: 'Selected driver, totals',
+  description: 'The selected driver\'s record against all teammates in the selected years (no minimum).',
+  inputs: ['filtered'],
+  fn: (filtered) => {
+    const me = dash.params().driver;
+    return window.tmSummarize(filtered.filter((r) => r.driver_a === me || r.driver_b === me)).filter((d) => d.driver === me);
+  }
+});
+
+dash.calc('matchup', {
+  title: 'Driver A vs Driver B',
+  description: 'Both ratings and the Elo-scale chance that A finishes ahead of B in the same car: 1 / (1 + 10^(-(A - B)/400)).',
+  inputs: ['ratings'],
+  fn: (ratings) => {
+    const p = dash.params();
+    const a = ratings.find((r) => r.driver === p.cmpA), b = ratings.find((r) => r.driver === p.cmpB);
+    if (!a || !b) return [];
+    const pa = 1 / (1 + Math.pow(10, -(a.rating - b.rating) / 400));
+    return [{driver_a: a.driver, driver_b: b.driver, rating_a: a.rating, rating_b: b.rating, unc_a: a.uncertainty, unc_b: b.uncertainty, p_a: Math.round(1000 * pa) / 10}];
+  }
+});
+
+dash.calc('chain', {
+  title: 'Shortest teammate chain',
+  description: 'Shortest teammate path from Driver A to Driver B over all seasons; each link counts 1, plus a penalty when the pair rarely raced each other directly, with each link\'s career head-to-head.',
+  inputs: ['pairs'],
+  fn: (pairs) => {
+    const p = dash.params(), A = p.cmpA, B = p.cmpB;
+    if (!A || !B || A === B) return [];
+    const adj = new Map();
+    const link = (me, ot, r, mine) => {
+      if (!adj.has(me)) adj.set(me, new Map());
+      const m = adj.get(me);
+      if (!m.has(ot)) m.set(ot, {qw: 0, ql: 0, rw: 0, rl: 0, sw: 0, sl: 0, teams: new Map()});
+      const e = m.get(ot);
+      e.qw += mine ? r.quali_a : r.quali_b; e.ql += mine ? r.quali_b : r.quali_a;
+      e.rw += mine ? r.race_a : r.race_b; e.rl += mine ? r.race_b : r.race_a;
+      if (r.higher === me) e.sw++; else if (r.higher === ot) e.sl++;
+      const ys = e.teams.get(r.team) || []; ys.push(r.year); e.teams.set(r.team, ys);
+    };
+    for (const r of pairs) { link(r.driver_a, r.driver_b, r, true); link(r.driver_b, r.driver_a, r, false); }
+    if (!adj.has(A) || !adj.has(B)) return [];
+    // Dijkstra: each link costs 1, plus a penalty when the pair has few direct race comparisons
+    const cost = (e) => 1 + 4 / (1 + e.qw + e.ql + e.rw + e.rl);
+    const dist = new Map([[A, 0]]), prev = new Map([[A, null]]), done = new Set();
+    while (true) {
+      let u = null, best = Infinity;
+      for (const [k, v] of dist) if (!done.has(k) && v < best) { best = v; u = k; }
+      if (u === null || u === B) break;
+      done.add(u);
+      for (const [v, e] of adj.get(u)) { const nd = best + cost(e); if (nd < (dist.get(v) ?? Infinity)) { dist.set(v, nd); prev.set(v, u); } }
+    }
+    if (!prev.has(B)) return [];
+    const path = []; for (let v = B; v !== null; v = prev.get(v)) path.unshift(v);
+    const span = (ys) => { const lo = Math.min(...ys), hi = Math.max(...ys); return lo === hi ? String(lo) : lo + '–' + hi; };
+    return path.slice(0, -1).map((u, i) => {
+      const v = path[i + 1], e = adj.get(u).get(v);
+      return {step: i + 1, driver: u, teammate: v,
+        teams: [...e.teams.entries()].map(([t, ys]) => t + ' ' + span(ys)).join(', '),
+        quali: e.qw + '–' + e.ql, races: e.rw + '–' + e.rl, season_order: e.sw + '–' + e.sl,
+        lead: (e.qw + e.rw + 3 * e.sw) > (e.ql + e.rl + 3 * e.sl) ? 'driver' : (e.qw + e.rw + 3 * e.sw) < (e.ql + e.rl + 3 * e.sl) ? 'teammate' : 'even'};
+    });
+  }
+});
+
+dash.calc('ratings_f', {
+  title: 'Ratings, filtered',
+  description: 'Drivers connected to the main teammate network with at least the minimum number of comparisons, ranked by rating.',
+  inputs: ['ratings'],
+  fn: (ratings) => {
+    const min = +dash.params().minComp || 1;
+    return ratings.filter((r) => r.connected && r.comparisons >= min).map((r, i) => ({...r, pos: i + 1}));
+  }
+});
+
+dash.calc('season_rows', {
+  title: 'Selected season, all teams',
+  description: 'Every teammate pairing in the chosen season, ordered by team.',
+  inputs: ['pairs'],
+  fn: (pairs) => {
+    const y = +dash.params().season || 2026;
+    return pairs.filter((r) => r.year === y).sort((a, b) => a.team.localeCompare(b.team) || a.driver_a.localeCompare(b.driver_a));
+  }
+});
+</script>
+
+<script>
+const fmtPts = (v) => v == null ? '—' : (+v).toLocaleString('en', {maximumFractionDigits: 2});
+const fmtSigned = (v) => v == null ? '—' : (v > 0 ? '+' : '') + fmtPts(v);
+const fmtPos = (v) => v == null ? 'NC' : String(v);
+const one = (id) => { const d = dash.data(id); return d.status === 'ok' && d.data && d.data.length ? d.data[0] : null; };
+
+function setText(name, id, field, f) {
+  dash.draw(name, (el) => { const r = one(id); el.textContent = r && r[field] != null ? (f ? f(r[field]) : String(r[field])) : '—'; });
+}
+setText('h-n', 'headline', 'pairings_total', (v) => v.toLocaleString('en'));
+setText('h-driver', 'headline', 'driver');
+setText('h-beat', 'headline', 'beat');
+setText('h-pairs', 'headline', 'pairings');
+setText('h-pct', 'headline', 'win_pct');
+dash.draw('h-min', (el) => { el.textContent = String(+dash.params().minPairs || 1); });
+setText('d-beat', 'driver_summary', 'beat');
+setText('d-pairs', 'driver_summary', 'pairings');
+setText('d-pct', 'driver_summary', 'win_pct');
+setText('d-share', 'driver_summary', 'pts_share');
+setText('d-gap', 'driver_summary', 'avg_gap', fmtSigned);
+setText('d-mates', 'driver_summary', 'teammates');
+
+function years() {
+  const d = dash.data('pairs');
+  return d.status === 'ok' ? [...new Set(d.data.map((r) => r.year))].sort((a, b) => a - b) : [];
+}
+function yearSelect(name, param, def, desc) {
+  dash.draw(name, (sel) => {
+    let ys = years(); if (desc) ys = [...ys].reverse();
+    sel.replaceChildren(...ys.map((y) => new Option(String(y), String(y))));
+    sel.value = String(dash.params()[param] ?? def);
+    sel.onchange = () => dash.setParams({[param]: +sel.value});
+  });
+}
+yearSelect('from', 'from', 1950, false);
+yearSelect('to', 'to', 2026, true);
+yearSelect('season-select', 'season', 2026, true);
+
+dash.draw('driver-select', (sel) => {
+  const d = dash.data('pairs');
+  const names = d.status === 'ok' ? [...new Set(d.data.flatMap((r) => [r.driver_a, r.driver_b]))].sort((a, b) => a.localeCompare(b)) : [];
+  sel.replaceChildren(...names.map((n) => new Option(n, n)));
+  sel.value = dash.params().driver ?? '';
+  sel.onchange = () => dash.setParams({driver: sel.value});
+});
+
+// controls that are plain HTML: listen and set value/checked only
+dash.onData(() => {
+  const p = dash.params();
+  document.querySelectorAll('#full-toggle').forEach((el) => { el.checked = !!p.full; el.onchange = () => dash.setParams({full: el.checked}); });
+  document.querySelectorAll('#minpairs-select').forEach((el) => { if (document.activeElement !== el) el.value = String(p.minPairs ?? 5); el.onchange = () => dash.setParams({minPairs: +el.value}); });
+  document.querySelectorAll('#mincomp-select').forEach((el) => { if (document.activeElement !== el) el.value = String(p.minComp ?? 50); el.onchange = () => dash.setParams({minComp: +el.value}); });
+  document.querySelectorAll('#sort-select').forEach((el) => { if (document.activeElement !== el) el.value = p.sort || 'pct'; el.onchange = () => dash.setParams({sort: el.value}); });
+});
+
+function cell(tr, text, cls) { const td = document.createElement('td'); td.textContent = text; if (cls) td.className = cls; tr.appendChild(td); return td; }
+function statusRow(tbody, cols, d) {
+  const tr = document.createElement('tr'); const td = cell(tr, d.status === 'error' ? 'This table could not load.' : d.status === 'ok' ? 'No pairings for this selection.' : '—'); td.colSpan = cols; tbody.replaceChildren(tr);
+}
+
+dash.draw('driver-rows', (tbody) => {
+  const d = dash.data('driver_seasons');
+  if (d.status !== 'ok' || !d.data.length) return statusRow(tbody, 12, d);
+  tbody.replaceChildren(...[...d.data].reverse().map((r) => {
+    const tr = document.createElement('tr'); tr.dataset.key = r.id;
+    cell(tr, String(r.year)); cell(tr, r.team); cell(tr, r.teammate);
+    cell(tr, fmtPos(r.my_pos), 'n ' + (r.result === 'ahead' ? 'tm-ahead' : r.result === 'behind' ? 'tm-behind' : ''));
+    cell(tr, fmtPos(r.mate_pos), 'n'); cell(tr, fmtPts(r.my_pts), 'n'); cell(tr, fmtPts(r.mate_pts), 'n');
+    cell(tr, fmtSigned(r.pts_diff), 'n'); cell(tr, r.pts_share == null ? '—' : String(r.pts_share), 'n'); cell(tr, r.quali, 'n'); cell(tr, r.races, 'n'); cell(tr, r.note);
+    return tr;
+  }));
+});
+
+dash.draw('career-rows', (tbody) => {
+  const d = dash.data('career');
+  if (d.status !== 'ok' || !d.data.length) return statusRow(tbody, 10, d);
+  tbody.replaceChildren(...d.data.map((r) => {
+    const tr = document.createElement('tr'); tr.className = 'tm-click'; tr.dataset.key = r.driver;
+    tr.onclick = () => { dash.setParams({driver: r.driver}); document.getElementById('driver')?.scrollIntoView({behavior: 'smooth'}); };
+    cell(tr, String(r.rank), 'n'); cell(tr, r.driver); cell(tr, r.seasons); cell(tr, String(r.pairings), 'n');
+    cell(tr, String(r.beat), 'n'); cell(tr, String(r.beaten), 'n'); cell(tr, String(r.win_pct), 'n');
+    cell(tr, r.pts_share == null ? '—' : String(r.pts_share), 'n'); cell(tr, fmtSigned(r.avg_gap), 'n'); cell(tr, String(r.teammates), 'n');
+    return tr;
+  }));
+});
+
+dash.draw('season-rows', (tbody) => {
+  const d = dash.data('season_rows');
+  if (d.status !== 'ok' || !d.data.length) return statusRow(tbody, 9, d);
+  tbody.replaceChildren(...d.data.map((r) => {
+    const tr = document.createElement('tr'); tr.dataset.key = r.id;
+    cell(tr, r.team); cell(tr, r.driver_a); cell(tr, fmtPos(r.pos_a), 'n' + (r.higher === r.driver_a ? ' tm-ahead' : '')); cell(tr, fmtPts(r.pts_a), 'n');
+    cell(tr, r.driver_b); cell(tr, fmtPos(r.pos_b), 'n' + (r.higher === r.driver_b ? ' tm-ahead' : '')); cell(tr, fmtPts(r.pts_b), 'n');
+    cell(tr, r.higher); cell(tr, fmtPts(r.pts_gap), 'n');
+    return tr;
+  }));
+});
+
+function driverPicker(name, param) {
+  dash.draw(name, (sel) => {
+    const d = dash.data('ratings');
+    const names = d.status === 'ok' ? d.data.filter((r) => r.connected).map((r) => r.driver).sort((a, b) => a.localeCompare(b)) : [];
+    sel.replaceChildren(...names.map((n) => new Option(n, n)));
+    sel.value = dash.params()[param] ?? '';
+    sel.onchange = () => dash.setParams({[param]: sel.value});
+  });
+}
+driverPicker('cmp-a', 'cmpA');
+driverPicker('cmp-b', 'cmpB');
+setText('m-a', 'matchup', 'driver_a');
+setText('m-b', 'matchup', 'driver_b');
+setText('m-ra', 'matchup', 'rating_a');
+setText('m-rb', 'matchup', 'rating_b');
+setText('m-ua', 'matchup', 'unc_a');
+setText('m-ub', 'matchup', 'unc_b');
+setText('m-p', 'matchup', 'p_a');
+setText('h-top', 'ratings_f', 'driver');
+setText('h-top-r', 'ratings_f', 'rating');
+
+dash.draw('chain-rows', (tbody) => {
+  const d = dash.data('chain');
+  if (d.status !== 'ok' || !d.data.length) {
+    const tr = document.createElement('tr'); const td = cell(tr, d.status === 'error' ? 'This table could not load.' : d.status === 'ok' ? 'Pick two different drivers who are linked through teammates.' : '—'); td.colSpan = 7; tbody.replaceChildren(tr); return;
+  }
+  tbody.replaceChildren(...d.data.map((r) => {
+    const tr = document.createElement('tr'); tr.dataset.key = String(r.step);
+    cell(tr, String(r.step), 'n'); cell(tr, r.driver, r.lead === 'driver' ? 'tm-ahead' : ''); cell(tr, r.teammate, r.lead === 'teammate' ? 'tm-ahead' : '');
+    cell(tr, r.teams); cell(tr, r.quali, 'n'); cell(tr, r.races, 'n'); cell(tr, r.season_order, 'n');
+    return tr;
+  }));
+});
+
+dash.draw('rating-rows', (tbody) => {
+  const d = dash.data('ratings_f');
+  if (d.status !== 'ok' || !d.data.length) return statusRow(tbody, 7, d);
+  tbody.replaceChildren(...d.data.map((r) => {
+    const tr = document.createElement('tr'); tr.className = 'tm-click'; tr.dataset.key = r.driver;
+    tr.onclick = () => { dash.setParams({driver: r.driver}); document.getElementById('driver')?.scrollIntoView({behavior: 'smooth'}); };
+    cell(tr, String(r.pos), 'n'); cell(tr, r.driver); cell(tr, String(r.rating), 'n'); cell(tr, String(r.uncertainty), 'n');
+    cell(tr, String(r.comparisons), 'n'); cell(tr, String(r.teammates), 'n'); cell(tr, r.seasons);
+    return tr;
+  }));
+});
+
+dash.draw('rating-chart', (el) => {
+  const d = dash.data('ratings_f');
+  el.replaceChildren();
+  if (d.status !== 'ok' || !d.data.length) { el.textContent = d.status === 'error' ? 'This chart could not load.' : d.status === 'ok' ? 'No drivers meet the minimum.' : '—'; return; }
+  const rows = d.data.slice(0, 25), W = el.clientWidth || 600, rowH = 18, m = {t: 6, r: 16, b: 28, l: 10};
+  const meas = d3.select(el).append('svg').attr('width', 0).attr('height', 0);
+  const lw = d3.max(rows, (r) => meas.append('text').style('font-size', 'var(--cds-font-size-caption)').text(r.driver).node().getComputedTextLength()) || 120;
+  meas.remove(); m.l = lw + 14;
+  const H = m.t + m.b + rows.length * rowH;
+  const x = d3.scaleLinear().domain([d3.min(rows, (r) => r.rating - r.uncertainty) - 10, d3.max(rows, (r) => r.rating + r.uncertainty) + 10]).nice().range([m.l, W - m.r]);
+  const y = d3.scaleBand().domain(rows.map((r) => r.driver)).range([m.t, H - m.b]).padding(0.3);
+  const svg = d3.select(el).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H).attr('role', 'img')
+    .attr('aria-label', 'Top 25 drivers by teammate-network rating, each with a range of plus or minus one standard error.');
+  svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).ticks(W < 500 ? 4 : 8).tickSize(-(H - m.t - m.b))).call((g) => g.select('.domain').remove());
+  const sel = dash.params(); const hi = new Set([sel.cmpA, sel.cmpB, sel.driver]);
+  const tip = document.createElement('div'); tip.className = 'tm-tip'; tip.hidden = true; el.appendChild(tip);
+  const g = svg.append('g').selectAll('g').data(rows).join('g').attr('transform', (r) => `translate(0,${y(r.driver) + y.bandwidth() / 2})`);
+  g.append('text').attr('x', m.l - 8).attr('dy', '0.35em').attr('text-anchor', 'end').attr('class', 'tm-axislab').style('fill', (r) => hi.has(r.driver) ? 'var(--color-fg)' : null).text((r) => r.driver);
+  g.append('line').attr('x1', (r) => x(r.rating - r.uncertainty)).attr('x2', (r) => x(r.rating + r.uncertainty)).style('stroke', (r) => hi.has(r.driver) ? dash.colors[1] : dash.colors[0]).style('stroke-width', 2).style('stroke-opacity', 0.5);
+  g.append('circle').attr('cx', (r) => x(r.rating)).attr('r', 4.5).style('fill', (r) => hi.has(r.driver) ? dash.colors[1] : dash.colors[0]);
+  g.append('rect').attr('x', m.l).attr('width', W - m.l - m.r).attr('y', -rowH / 2).attr('height', rowH).style('fill', 'transparent')
+    .on('pointermove', (ev, r) => tipAt(el, tip, ev, [line('', r.driver), line('Rating', `${r.rating} ± ${r.uncertainty}`), line('Comparisons', String(r.comparisons)), line('Seasons', r.seasons)]))
+    .on('pointerleave', () => { tip.hidden = true; });
+});
+
+function tipAt(box, tip, ev, html) {
+  tip.replaceChildren(...html); tip.hidden = false;
+  const b = box.getBoundingClientRect(); const tw = tip.offsetWidth, th = tip.offsetHeight;
+  let x = ev.clientX - b.left + 12, y = ev.clientY - b.top - th - 8;
+  if (x + tw > b.width) x = Math.max(0, ev.clientX - b.left - tw - 12);
+  if (y < 0) y = ev.clientY - b.top + 14;
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+}
+function line(label, value) { const p = document.createElement('div'); if (label) { const b = document.createElement('b'); b.textContent = label; p.append(b, ' '); } p.append(value); return p; }
+
+dash.draw('driver-chart', (el) => {
+  const d = dash.data('driver_seasons');
+  el.replaceChildren();
+  if (d.status !== 'ok' || !d.data.length) { el.textContent = d.status === 'error' ? 'This chart could not load.' : d.status === 'ok' ? 'No pairings for this driver in the selected years.' : '—'; return; }
+  const rows = d.data, W = el.clientWidth || 600, H = 280, m = {t: 12, r: 8, b: 30, l: 52};
+  const x = d3.scaleBand().domain(rows.map((r) => r.id)).range([m.l, W - m.r]).padding(0.2);
+  const ext = d3.extent(rows, (r) => r.pts_diff); const lim = Math.max(Math.abs(ext[0]), Math.abs(ext[1]), 1);
+  const y = d3.scaleLinear().domain([-lim, lim]).nice().range([H - m.b, m.t]);
+  const svg = d3.select(el).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H).attr('role', 'img')
+    .attr('aria-label', 'Bar chart of points difference between the selected driver and each teammate, by season. Bars above zero mean the driver scored more.');
+  svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(6).tickSize(-(W - m.l - m.r)).tickFormat((v) => (v > 0 ? '+' : '') + d3.format(',')(v))).call((g) => g.select('.domain').remove());
+  svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(0)).attr('y2', y(0)).style('stroke', 'var(--cds-chart-reference)');
+  const step = Math.ceil(rows.length / Math.max(1, Math.floor((W - m.l) / 38)));
+  let lastYear = null;
+  rows.forEach((r, i) => {
+    if (r.year !== lastYear && (i % step === 0 || i === 0)) svg.append('text').attr('class', 'tm-axislab').attr('x', x(r.id) + x.bandwidth() / 2).attr('y', H - 10).attr('text-anchor', 'middle').text(String(r.year));
+    lastYear = r.year;
+  });
+  const tip = document.createElement('div'); tip.className = 'tm-tip'; tip.hidden = true; el.appendChild(tip);
+  svg.append('g').selectAll('rect').data(rows).join('rect')
+    .attr('x', (r) => x(r.id)).attr('width', x.bandwidth())
+    .attr('y', (r) => Math.min(y(0), y(r.pts_diff))).attr('height', (r) => Math.max(1, Math.abs(y(r.pts_diff) - y(0))))
+    .attr('rx', 2)
+    .style('fill', (r) => r.result === 'ahead' ? 'var(--color-ok)' : r.result === 'behind' ? 'var(--color-bad)' : 'var(--cds-chart-muted)')
+    .on('pointermove', (ev, r) => tipAt(el, tip, ev, [
+      line('', `${r.year} · ${r.team}`), line('vs', r.teammate),
+      line('Position', `${fmtPos(r.my_pos)} vs ${fmtPos(r.mate_pos)}`),
+      line('Points', `${fmtPts(r.my_pts)} vs ${fmtPts(r.mate_pts)} (${fmtSigned(r.pts_diff)})`)]))
+    .on('pointerleave', () => { tip.hidden = true; });
+});
+
+dash.draw('scatter', (el) => {
+  const d = dash.data('career');
+  el.replaceChildren();
+  if (d.status !== 'ok' || !d.data.length) { el.textContent = d.status === 'error' ? 'This chart could not load.' : d.status === 'ok' ? 'No drivers meet the minimum.' : '—'; return; }
+  const rows = d.data, sel = dash.params().driver, W = el.clientWidth || 600, H = 340, m = {t: 14, r: 14, b: 40, l: 46};
+  const x = d3.scaleLog().domain([Math.max(1, d3.min(rows, (r) => r.pairings)), d3.max(rows, (r) => r.pairings)]).nice().range([m.l, W - m.r]);
+  const y = d3.scaleLinear().domain([0, 100]).range([H - m.b, m.t]);
+  const svg = d3.select(el).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H).attr('role', 'img')
+    .attr('aria-label', 'Scatter plot of each driver\'s win rate against teammates versus number of teammate pairings.');
+  svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).ticks(W < 500 ? 4 : 8, '~d'));
+  svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickSize(-(W - m.l - m.r)).tickFormat((v) => v + '%')).call((g) => g.select('.domain').remove());
+  svg.append('text').attr('class', 'tm-axislab').attr('x', W - m.r).attr('y', H - 6).attr('text-anchor', 'end').text('Pairings (log scale)');
+  svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(50)).attr('y2', y(50)).style('stroke', 'var(--cds-chart-reference)').style('stroke-dasharray', '3 3');
+  const tip = document.createElement('div'); tip.className = 'tm-tip'; tip.hidden = true; el.appendChild(tip);
+  const ordered = [...rows].sort((a, b) => (a.driver === sel) - (b.driver === sel));
+  svg.append('g').selectAll('circle').data(ordered).join('circle')
+    .attr('cx', (r) => x(r.pairings)).attr('cy', (r) => y(r.win_pct)).attr('r', (r) => r.driver === sel ? 7 : 4.5)
+    .style('fill', (r) => r.driver === sel ? dash.colors[1] : dash.colors[0]).style('fill-opacity', (r) => r.driver === sel ? 1 : 0.6)
+    .style('stroke', 'var(--color-bg)').style('cursor', 'pointer')
+    .on('pointermove', (ev, r) => tipAt(el, tip, ev, [line('', r.driver), line('Record', `${r.beat}–${r.beaten} (${r.win_pct}%)`), line('Points share', r.pts_share == null ? '—' : r.pts_share + '%'), line('Seasons', r.seasons)]))
+    .on('pointerleave', () => { tip.hidden = true; })
+    .on('click', (ev, r) => { dash.setParams({driver: r.driver}); document.getElementById('driver')?.scrollIntoView({behavior: 'smooth'}); });
+  const s = rows.find((r) => r.driver === sel);
+  if (s) {
+    const t = svg.append('text').attr('x', x(s.pairings)).attr('y', y(s.win_pct) - 11).attr('text-anchor', 'middle').style('fill', 'var(--color-fg)').style('font-size', 'var(--cds-font-size-caption)').text(s.driver);
+    const len = t.node().getComputedTextLength(); const cx = Math.min(Math.max(x(s.pairings), m.l + len / 2), W - m.r - len / 2); t.attr('x', cx);
+  }
+});
+</script>
+<script>
+dash.draw('last-year', (el) => { const d = dash.data('pairs'); el.textContent = d.status === 'ok' ? String(d3.max(d.data, (r) => r.year)) : '—'; });
+window.__dashBoot();
+</script>
+</body>
+</html>

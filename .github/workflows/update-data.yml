@@ -1,0 +1,35 @@
+name: Update F1 data
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"   # Mondays 05:17 UTC, after race weekends
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy
+      - name: Download latest F1DB release
+        run: |
+          curl -sSL -o f1db.zip https://github.com/f1db/f1db/releases/latest/download/f1db-csv.zip
+          unzip -q f1db.zip -d f1db
+      - name: Rebuild teammate pairings and ratings
+        run: |
+          python scripts/build.py f1db data/teammate_pairs.json
+          python scripts/model.py data/teammate_pairs.json data/driver_ratings.json
+      - name: Commit if changed
+        run: |
+          if git diff --quiet data; then echo "No changes"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898699+github-actions[bot]@users.noreply.github.com"
+          git add data
+          git commit -m "Update F1 data from latest F1DB release"
+          git push
